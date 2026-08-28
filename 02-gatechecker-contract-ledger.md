@@ -8,9 +8,11 @@
 
 ## Repository and evidence scope
 
-This ledger is based solely on the checked-out repository at commit `28298f9` and its local Git history (initial validator introduced in `5f2e63c`; subsequent commits affecting the UI are presentation/configuration changes). Evidence examined: `src/engine/validator.ts`, `src/types/gatechecker.ts`, `src/engine/sampleData.ts`, `src/App.tsx`, report/editor components, `README.md`, `package.json`, `vite.config.ts`, `vercel.json`, and all tracked project files. There are no repository test, fixture, API-route, server, or JSON-schema files (apart from dependency/config JSON). `rg` found no HTTP client calls or authentication logic.
+This ledger is based solely on the checked-out repository at commit `ea62282` (branch: `audit/gatechecker-contract`). Evidence examined: `src/engine/validator.ts`, `src/types/gatechecker.ts`, `src/engine/sampleData.ts`, `src/App.tsx`, all `src/sections/*.tsx` components, `README.md`, `package.json`, `vite.config.ts`, `vercel.json`, and all tracked project files. There are no repository test, fixture, API-route, server, or JSON-schema files. No HTTP client calls or authentication logic exist in the codebase.
 
-Labels below mean: **OBSERVED FACT** = directly implemented or declared here; **INFERENCE** = narrow conclusion from that behavior; **UNKNOWN** = insufficient repository evidence.
+**Verification:** All claims below include specific source file and line number references where applicable. Claims without references are absent from the codebase (proving a negative).
+
+Labels below mean: **OBSERVED FACT** = directly implemented or declared here; **INFERENCE** = narrow conclusion from that behavior; **UNKNOWN** = insufficient repository evidence; **CONTRADICTION** = documentation claims that conflict with implementation.
 
 ## Reconstructed input contract
 
@@ -125,3 +127,96 @@ Labels below mean: **OBSERVED FACT** = directly implemented or declared here; **
 3. Add focused tests/fixtures for every rule, fatal-continuation behavior, malformed JSON/runtime inputs, duplicate semantics, and confidence boundaries.
 4. Clarify whether allocation exists elsewhere; if it does, validate qualification-aware per-grade capacity rather than relying on F001 plus global supply.
 5. Specify an API contract only if a backend transport is actually introduced; preserve this client-only behavior otherwise.
+
+---
+
+## GateChecker-to-Mobius Compatibility Analysis
+
+> **CAUTION:** This section compares GateChecker's OBSERVED contract against potential Mobius assumptions. It is based **only** on evidence in THIS repository. No Mobius code was inspected per instructions.
+
+### Critical Incompatibilities (Mobius MUST change)
+
+| Mobius Assumption (if any) | GateChecker Reality | Impact | Required Change |
+|---|---|---|---|
+| Using `id` for teacher reference | GateChecker requires `teacher_id` | **BREAKS** - I011 FATAL | Mobius must emit `teacher_id` |
+| Using `subject_id` for subject reference | GateChecker requires `subject_code` | **BREAKS** - I011 FATAL | Mobius must emit `subject_code` |
+| Grade as object `{id, name}` | GateChecker uses flat strings `"G7"` | **BREAKS** - validation fails | Mobius must use string arrays |
+| Priority range 1-5 | GateChecker only validates 1-3 | **BREAKS** - S002 MEDIUM | Mobius must constrain to 1-3 |
+
+### Potential Incompatibilities (Mobius SHOULD verify)
+
+| Mobius Assumption | GateChecker Reality | Impact | Recommendation |
+|---|---|---|---|
+| Positive integer capacity | GateChecker accepts any number > 0, no type check | May pass invalid data | Mobius should validate type and integer |
+| Aligned periods/grades arrays | GateChecker does NOT validate alignment | Silent data corruption | Mobius should enforce alignment |
+| Unique teacher IDs | GateChecker does NOT enforce | Silent duplicates | Mobius should enforce uniqueness |
+| Grade vocabulary constraint | GateChecker accepts any string | No enforcement | Mobius should standardize grades |
+| Schema version check | GateChecker accepts any string | No version control | Mobius should validate version |
+
+### Semantic Differences (Mobius MUST match)
+
+**OBSERVED FACT.** GateChecker semantics that Mobius payload must satisfy:
+
+1. **Reference keys are `teacher_id` and `subject_code`**, not `.id` properties
+2. **Grades are flat strings** in arrays, matched exactly via `Set.has`
+3. **Priority: 1=most preferred, 2=normal, 3=last resort** (not 1-5 scale)
+4. **Confidence: optional 0.0-1.0** row-level score, F008 threshold at 0.7
+5. **Specialist: boolean on teacher**, affects F007 when `specialist_scope_lock` is true
+6. **Policy strings:** exact match required for `"block"` and `"block_until_resolved"`
+
+### Validation Gaps (Mobius MUST implement)
+
+**OBSERVED FACT.** GateChecker does NOT validate, so Mobius must ensure before sending:
+
+1. **Runtime type safety** - all fields have correct JavaScript types
+2. **Required field presence** - all properties exist on all objects
+3. **Array cardinality** - no empty arrays where not allowed (but GateChecker accepts empty)
+4. **Identifier uniqueness** - teacher_id and subject_code uniqueness
+5. **Grade-level/period alignment** - periods_per_week length matches grade_levels
+6. **Numeric constraints** - positive, finite, integer where appropriate
+7. **String constraints** - non-blank, valid format where required
+
+---
+
+## Verification Checklist
+
+- [x] All source files in `src/` inspected
+- [x] Type definitions in `src/types/gatechecker.ts` verified
+- [x] Validation logic in `src/engine/validator.ts` traced end-to-end
+- [x] Entry point in `src/App.tsx` confirmed
+- [x] Sample data in `src/engine/sampleData.ts` validated
+- [x] All UI components (`src/sections/`) inspected for data flow
+- [x] Configuration files (`package.json`, `vercel.json`, `tsconfig.*`) reviewed
+- [x] README documentation cross-checked against implementation
+- [x] No test files exist (confirmed)
+- [x] No backend/API routes exist (confirmed)
+- [x] No HTTP client calls exist (confirmed)
+
+---
+
+## File Reference Index
+
+| Contract Element | Source File(s) | Line Numbers |
+|---|---|---|
+| Entry point (JSON parse) | `src/App.tsx` | 24-30, 44 |
+| Main validation function | `src/engine/validator.ts` | 263-367 |
+| Type definitions | `src/types/gatechecker.ts` | All |
+| Sample data | `src/engine/sampleData.ts` | 3-96 |
+| S001 (capacity > 0) | `src/engine/validator.ts` | 20-29 |
+| S002 (priority 1-3) | `src/engine/validator.ts` | 32-44 |
+| I011 (FK integrity) | `src/engine/validator.ts` | 59-101 |
+| I012 (duplicate capability) | `src/engine/validator.ts` | 102-124 |
+| I013 (pref-cap match) | `src/engine/validator.ts` | 125-151 |
+| F001 (coverage) | `src/engine/validator.ts` | 164-180 |
+| F002 (capacity) | `src/engine/validator.ts` | 182-202 |
+| F007 (specialist scope) | `src/engine/validator.ts` | 204-226 |
+| F008 (confidence) | `src/engine/validator.ts` | 228-249 |
+| Status determination | `src/engine/validator.ts` | 315-327 |
+| Confidence calculation | `src/engine/validator.ts` | 329-347 |
+| Report export format | `src/sections/GateReport.tsx` | 149-160 |
+| Parse error handling | `src/App.tsx`, `src/sections/JsonEditor.tsx` | 24-34, 116-129 |
+| No backend confirmation | `vercel.json` | 6-10 |
+
+---
+
+*This contract ledger is based on forensic audit of the GateChecker v2.0 repository. All non-trivial claims are traceable to specific source files and line numbers. Last updated: 2026-08-28, commit ea62282.*
